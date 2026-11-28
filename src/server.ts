@@ -15,6 +15,8 @@ import serviceRoutes from "./routes/service.routes.js";
 import bookingRoutes from "./routes/booking.routes.js";
 import adminUserRoutes from "./routes/admin-user.routes.js";
 import adminTransactionRoutes from "./routes/admin-transaction.routes.js";
+import paymentRoutes from "./routes/payment.routes.js";
+import { handleStripeWebhook } from "./controllers/payment-webhook.controller.js";
 
 dotenv.config();
 
@@ -33,6 +35,14 @@ app.use(
 // Better Auth must be mounted before express.json().
 app.all("/api/auth/{*any}", toNodeHandler(auth));
 
+// Stripe webhook needs the raw request body for signature verification.
+app.post(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json" }),
+  handleStripeWebhook
+);
+
+// Parse JSON for the remaining API routes.
 app.use(express.json({ limit: "1mb" }));
 app.use(morgan("dev"));
 
@@ -46,7 +56,6 @@ app.use(
   })
 );
 
-// Health check
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -55,15 +64,14 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// Service API routes
 app.use("/api/services", serviceRoutes);
-
 app.use("/api/bookings", bookingRoutes);
-
 app.use("/api/admin/users", adminUserRoutes);
-
 app.use("/api/admin/transactions", adminTransactionRoutes);
-// 404 and error handlers must remain last
+
+// Checkout and other normal JSON payment routes.
+app.use("/api/payments", paymentRoutes);
+
 app.use(notFoundHandler);
 app.use(errorHandler);
 
