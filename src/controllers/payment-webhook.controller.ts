@@ -6,12 +6,14 @@ import { getDB } from "../config/db.js";
 import { getStripe } from "../config/stripe.js";
 
 const getObjectId = (
-  value: string | { id: string } | null
+  value: string | { id: string } | null | undefined
 ): string | null => {
   if (!value) return null;
+
   return typeof value === "string" ? value : value.id;
 };
 
+// Update a vendor's subscription using verified Stripe subscription status.
 const updateVendorSubscription = async (
   vendorId: string | undefined,
   customerId: string | null,
@@ -32,10 +34,9 @@ const updateVendorSubscription = async (
     return;
   }
 
+  // Only active or trialing subscriptions receive Premium access.
   const isPremium =
-    status === "active" ||
-    status === "trialing" ||
-    status === "past_due";
+    status === "active" || status === "trialing";
 
   await db.collection("user").updateOne(filter, {
     $set: {
@@ -61,6 +62,7 @@ export const handleStripeWebhook: RequestHandler = async (
 
   let event: Stripe.Event;
 
+  // Verify that the event genuinely came from Stripe.
   try {
     const stripe = getStripe();
 
@@ -71,6 +73,7 @@ export const handleStripeWebhook: RequestHandler = async (
     );
   } catch (error) {
     console.error("Stripe signature verification failed:", error);
+
     res.status(400).send("Invalid Stripe webhook signature");
     return;
   }
@@ -78,9 +81,12 @@ export const handleStripeWebhook: RequestHandler = async (
   try {
     const db = getDB();
     const transactions = db.collection("transactions");
+    const stripe = getStripe();
 
     switch (event.type) {
-      case "checkout.session.completed": {
+      // Initial subscription checkout.
+      case "checkout.session.completed":
+      case "checkout.session.async_payment_succeeded": {
         const session = event.data.object as Stripe.Checkout.Session;
 
         if (
@@ -103,28 +109,51 @@ export const handleStripeWebhook: RequestHandler = async (
           role: "vendor",
         });
 
-        if (!vendor) break;
+        if (!vendor) {
+          console.error("Vendor not found for Stripe checkout");
+          break;
+        }
 
-        const subscriptionId = getObjectId(
-          session.subscription
-        );
-
+        const subscriptionId = getObjectId(session.subscription);
         const customerId = getObjectId(session.customer);
 
-        if (!subscriptionId) break;
+        if (!subscriptionId) {
+          break;
+        }
 
-        await db.collection("user").updateOne(
-          { _id: vendor._id, role: "vendor" },
-          {
-            $set: {
-              subscriptionPlan: "premium",
-              stripeCustomerId: customerId,
-              stripeSubscriptionId: subscriptionId,
-              updatedAt: new Date(),
+        // Retrieve the subscription directly from Stripe.
+        // Do not trust the frontend success redirect or session metadata alone.
+        const subscription =
+          await stripe.subscriptions.retrieve(subscriptionId);
+
+        const paymentConfirmed =
+          session.payment_status === "paid" ||
+          session.payment_status === "no_payment_required";
+
+        const subscriptionActive =
+          subscription.status === "active" ||
+          subscription.status === "trialing";
+
+        // Activate Premium only when Stripe confirms the payment
+        // and the subscription is active or trialing.
+        if (paymentConfirmed && subscriptionActive) {
+          await db.collection("user").updateOne(
+            {
+              _id: vendor._id,
+              role: "vendor",
             },
-          }
-        );
+            {
+              $set: {
+                subscriptionPlan: "premium",
+                stripeCustomerId: customerId,
+                stripeSubscriptionId: subscriptionId,
+                updatedAt: new Date(),
+              },
+            }
+          );
+        }
 
+        // Record a transaction only when Stripe confirms payment.
         if (session.payment_status === "paid") {
           const paymentIntentId = getObjectId(
             session.payment_intent
@@ -154,6 +183,7 @@ export const handleStripeWebhook: RequestHandler = async (
         break;
       }
 
+      // Subscription status changes.
       case "customer.subscription.updated":
       case "customer.subscription.deleted": {
         const subscription = event.data.object as Stripe.Subscription;
@@ -168,12 +198,12 @@ export const handleStripeWebhook: RequestHandler = async (
         break;
       }
 
+      // Recurring subscription payments.
       case "invoice.paid":
       case "invoice.payment_failed": {
         const invoice = event.data.object as Stripe.Invoice;
 
-        // The initial subscription payment is already recorded
-        // by checkout.session.completed.
+        // The initial payment is recorded through checkout.session.completed.
         if (
           event.type === "invoice.paid" &&
           invoice.billing_reason === "subscription_create"
@@ -183,14 +213,18 @@ export const handleStripeWebhook: RequestHandler = async (
 
         const customerId = getObjectId(invoice.customer);
 
-        if (!customerId) break;
+        if (!customerId) {
+          break;
+        }
 
         const vendor = await db.collection("user").findOne({
           stripeCustomerId: customerId,
           role: "vendor",
         });
 
-        if (!vendor) break;
+        if (!vendor) {
+          break;
+        }
 
         const successful = event.type === "invoice.paid";
 
@@ -202,8 +236,9 @@ export const handleStripeWebhook: RequestHandler = async (
               userEmail: vendor.email,
               plan: "premium",
               amount:
-                (successful ? invoice.amount_paid : invoice.amount_due) /
-                100,
+                (successful
+                  ? invoice.amount_paid
+                  : invoice.amount_due) / 100,
               currency: invoice.currency,
               status: successful ? "successful" : "failed",
               transactionId: invoice.id,
@@ -222,11 +257,13 @@ export const handleStripeWebhook: RequestHandler = async (
         break;
     }
 
-    res.status(200).json({ received: true });
+    res.status(200).json({
+      received: true,
+    });
   } catch (error) {
     console.error("Stripe webhook processing failed:", error);
 
-    // Stripe can retry events when it receives a server error.
+    // A server error allows Stripe to retry the event.
     res.status(500).json({
       success: false,
       message: "Webhook processing failed",
