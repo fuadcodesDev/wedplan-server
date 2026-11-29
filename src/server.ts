@@ -18,7 +18,7 @@ import adminTransactionRoutes from "./routes/admin-transaction.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 import { handleStripeWebhook } from "./controllers/payment-webhook.controller.js";
 import adminStatsRoutes from "./routes/admin-stats.routes.js";
-
+import uploadRoutes from "./routes/upload.routes.js";
 
 dotenv.config();
 
@@ -71,6 +71,7 @@ app.use("/api/bookings", bookingRoutes);
 app.use("/api/admin/users", adminUserRoutes);
 app.use("/api/admin/transactions", adminTransactionRoutes);
 app.use("/api/admin/stats", adminStatsRoutes);
+app.use("/api/uploads", uploadRoutes);
 // Checkout and other normal JSON payment routes.
 app.use("/api/payments", paymentRoutes);
 
