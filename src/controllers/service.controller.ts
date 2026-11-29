@@ -405,7 +405,7 @@ export const reviewService: RequestHandler = async (req, res, next) => {
       return;
     }
 
-    if (status !== "approved" && status !== "rejected") {
+    if (!["pending", "approved", "rejected"].includes(status)) {
       res.status(400).json({
         success: false,
         message: "Status must be approved or rejected",
@@ -440,6 +440,40 @@ export const reviewService: RequestHandler = async (req, res, next) => {
   }
 };
 
+// ADMIN: Delete any service
+export const deleteAdminService: RequestHandler = async (req, res, next) => {
+  try {
+    const id = getRouteId(req);
+
+    if (typeof id !== "string" || !validId(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid service ID",
+      });
+      return;
+    }
+
+    const result = await services().deleteOne({
+      _id: new ObjectId(id),
+    });
+
+    if (!result.deletedCount) {
+      res.status(404).json({
+        success: false,
+        message: "Service not found",
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      message: "Service deleted successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // VENDOR: List own services
 export const getMyServices: RequestHandler = async (_req, res, next) => {
   try {
@@ -462,8 +496,7 @@ export const getMyServices: RequestHandler = async (_req, res, next) => {
 // ADMIN: List all vendor service submissions
 export const getAdminServices: RequestHandler = async (req, res, next) => {
   try {
-    const { status, page = "1", limit = "12" } = req.query;
-
+    const { status, search, page = "1", limit = "50" } = req.query;
     const filter: Record<string, unknown> = {};
 
     if (
@@ -478,6 +511,19 @@ export const getAdminServices: RequestHandler = async (req, res, next) => {
       });
       return;
     }
+    if (typeof search === "string" && search.trim()) {
+  const searchRegex = {
+    $regex: escapeRegex(search.trim()),
+    $options: "i",
+  };
+
+  filter.$or = [
+    { serviceName: searchRegex },
+    { category: searchRegex },
+    { location: searchRegex },
+    { vendorId: searchRegex },
+  ];
+}
 
     const pageNumber = Math.max(1, Number(page) || 1);
     const pageSize = Math.min(50, Math.max(1, Number(limit) || 12));

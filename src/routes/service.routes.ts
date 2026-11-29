@@ -2,6 +2,7 @@
 import { Router } from "express";
 import {
   createService,
+  deleteAdminService,
   deleteService,
   getAdminServices,
   getMyServices,
@@ -21,7 +22,12 @@ router.get(
   requireRole("admin"),
   getAdminServices
 );
-
+router.delete(
+  "/admin/:id",
+  requireAuth,
+  requireRole("admin"),
+  deleteAdminService
+);
 router.patch(
   "/:id/review",
   requireAuth,
