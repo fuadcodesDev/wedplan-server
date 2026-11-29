@@ -22,6 +22,14 @@ export const auth = betterAuth({
   secret: authSecret,
   baseURL: authURL,
 
+  // Production cookie settings for cross-origin authentication
+  advanced: {
+    defaultCookieAttributes: {
+      sameSite: "none",
+      secure: true,
+    },
+  },
+
   trustedOrigins: [
     process.env.CLIENT_URL || "http://localhost:3001",
   ],
