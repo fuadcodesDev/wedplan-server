@@ -405,7 +405,7 @@ export const reviewService: RequestHandler = async (req, res, next) => {
       return;
     }
 
-    if (!["pending", "approved", "rejected"].includes(status)) {
+if (status !== "approved" && status !== "rejected") {
       res.status(400).json({
         success: false,
         message: "Status must be approved or rejected",

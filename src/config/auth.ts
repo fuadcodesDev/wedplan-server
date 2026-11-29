@@ -1,3 +1,4 @@
+
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { database, mongoClient } from "./db.js";
@@ -25,11 +26,21 @@ export const auth = betterAuth({
     process.env.CLIENT_URL || "http://localhost:3001",
   ],
 
+  // Google OAuth authentication
+  socialProviders: {
+    google: {
+      clientId: process.env.GOOGLE_CLIENT_ID || "",
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+    },
+  },
+
+  // Email and password authentication
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 6,
   },
 
+  // User roles and protected fields
   user: {
     additionalFields: {
       role: {
@@ -53,11 +64,14 @@ export const auth = betterAuth({
     },
   },
 
+  // Assign safe defaults when a user registers
   databaseHooks: {
     user: {
       create: {
         before: async (user, ctx) => {
-          const requestedRole = (ctx?.body as { role?: string } | undefined)?.role;
+          const requestedRole = (
+            ctx?.body as { role?: string } | undefined
+          )?.role;
 
           return {
             data: {
