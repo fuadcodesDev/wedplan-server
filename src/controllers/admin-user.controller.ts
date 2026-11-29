@@ -22,20 +22,28 @@ export const getAdminUsers: RequestHandler = async (req, res, next) => {
 
     if (role !== "all") {
       if (!["customer", "vendor", "admin"].includes(role)) {
-        res.status(400).json({ success: false, message: "Invalid role filter" });
+        res.status(400).json({
+          success: false,
+          message: "Invalid role filter",
+        });
         return;
       }
+
       filter.role = role;
     }
 
-    if (status === "blocked") filter.isBlocked = true;
-    else if (status === "active") {
+    if (status === "blocked") {
+      filter.isBlocked = true;
+    } else if (status === "active") {
       filter.$or = [
         { isBlocked: false },
         { isBlocked: { $exists: false } },
       ];
     } else if (status !== "all") {
-      res.status(400).json({ success: false, message: "Invalid status filter" });
+      res.status(400).json({
+        success: false,
+        message: "Invalid status filter",
+      });
       return;
     }
 
@@ -70,6 +78,7 @@ export const getAdminUsers: RequestHandler = async (req, res, next) => {
         .skip((page - 1) * limit)
         .limit(limit)
         .toArray(),
+
       users().countDocuments(filter),
     ]);
 
@@ -88,6 +97,51 @@ export const getAdminUsers: RequestHandler = async (req, res, next) => {
   }
 };
 
+// GET: View one user's details
+export const getAdminUserById: RequestHandler = async (req, res, next) => {
+  try {
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid user ID",
+      });
+      return;
+    }
+
+    const user = await users().findOne(
+      { _id: new ObjectId(id) },
+      {
+        projection: {
+          name: 1,
+          email: 1,
+          role: 1,
+          image: 1,
+          isBlocked: 1,
+          createdAt: 1,
+          subscriptionPlan: 1,
+        },
+      }
+    );
+
+    if (!user) {
+      res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // PATCH: Block or unblock a user
 export const updateUserBlockStatus: RequestHandler = async (
   req,
@@ -95,19 +149,14 @@ export const updateUserBlockStatus: RequestHandler = async (
   next
 ) => {
   try {
-const id = req.params.id;
-const { isBlocked } = req.body;
+    const id = req.params.id;
+    const { isBlocked } = req.body;
 
-if (typeof id !== "string") {
-  res.status(400).json({
-    success: false,
-    message: "Invalid user ID",
-  });
-  return;
-}
-
-    if (!ObjectId.isValid(id)) {
-      res.status(400).json({ success: false, message: "Invalid user ID" });
+    if (typeof id !== "string" || !ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid user ID",
+      });
       return;
     }
 
@@ -129,10 +178,15 @@ if (typeof id !== "string") {
       return;
     }
 
-    const targetUser = await users().findOne({ _id: new ObjectId(id) });
+    const targetUser = await users().findOne({
+      _id: new ObjectId(id),
+    });
 
     if (!targetUser) {
-      res.status(404).json({ success: false, message: "User not found" });
+      res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
       return;
     }
 

@@ -1,14 +1,18 @@
+
 import { Router } from "express";
-import { getAdminStats } from "../controllers/admin-stats.controller.js";
 import {
-  requireAuth,
-  requireRole,
-} from "../middlewares/auth.middleware.js";
+  getAdminUsers,
+  getAdminUserById,
+  updateUserBlockStatus,
+} from "../controllers/admin-user.controller.js";
+import { requireAuth, requireRole } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
 router.use(requireAuth, requireRole("admin"));
 
-router.get("/", getAdminStats);
+router.get("/", getAdminUsers);
+router.get("/:id", getAdminUserById);
+router.patch("/:id/block", updateUserBlockStatus);
 
 export default router;
